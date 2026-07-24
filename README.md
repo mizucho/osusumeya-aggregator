@@ -1,0 +1,1 @@
+# osusumeya-aggregator
