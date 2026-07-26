@@ -20,8 +20,16 @@ def actual_delivery_date(
 
 
 def calculate_work_date(
-    store: str, actual_date: date, pink_stores: Collection[str]
+    store: str,
+    actual_date: date,
+    pink_stores: Collection[str],
+    holidays: Collection[date] = (),
+    basis_date: date | None = None,
 ) -> date:
     if store in pink_stores:
-        return actual_date - timedelta(days=1)
-    return actual_date
+        candidate = actual_date - timedelta(days=1)
+        while candidate.weekday() == 6 or candidate in holidays:
+            candidate -= timedelta(days=1)
+    else:
+        candidate = actual_date
+    return max(candidate, basis_date) if basis_date is not None else candidate

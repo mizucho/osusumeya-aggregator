@@ -352,7 +352,12 @@ def main() -> None:
             )
         else:
             try:
-                parsed, result = run_aggregation(source_text, config, holiday_text)
+                parsed, result = run_aggregation(
+                    source_text,
+                    config,
+                    holiday_text,
+                    basis_date=basis_date,
+                )
                 st.session_state["parsed"] = parsed
                 st.session_state["result"] = result
                 st.session_state["basis_date"] = basis_date

@@ -59,7 +59,11 @@ def red_shrimp_shipping(order_kg: Decimal) -> tuple[Decimal, int]:
     return RED_SHRIMP_PC_KG * pieces, pieces
 
 
-def aggregate_orders(parsed: Iterable[ParsedOrder], config: AppConfig) -> AggregationResult:
+def aggregate_orders(
+    parsed: Iterable[ParsedOrder],
+    config: AppConfig,
+    basis_date: date | None = None,
+) -> AggregationResult:
     normalized = [normalize_order(order, config) for order in parsed]
     warnings = [
         f"未登録商品: {order.product_code} {order.product}（元の名称・単位を使用）"
@@ -130,7 +134,11 @@ def aggregate_orders(parsed: Iterable[ParsedOrder], config: AppConfig) -> Aggreg
 
     for item in items:
         item.work_date = calculate_work_date(
-            item.store, item.actual_date, config.pink_stores
+            item.store,
+            item.actual_date,
+            config.pink_stores,
+            config.holidays,
+            basis_date,
         )
 
     items.sort(

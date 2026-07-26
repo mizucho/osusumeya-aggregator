@@ -23,7 +23,10 @@ def parse_holidays(text: str) -> frozenset[date]:
 
 
 def run_aggregation(
-    text: str, config: AppConfig, holiday_text: str | None = None
+    text: str,
+    config: AppConfig,
+    holiday_text: str | None = None,
+    basis_date: date | None = None,
 ) -> tuple[ParseResult, AggregationResult]:
     effective_config = (
         replace(config, holidays=parse_holidays(holiday_text))
@@ -31,6 +34,10 @@ def run_aggregation(
         else config
     )
     parsed = parse_infomart_text(text)
-    aggregated = aggregate_orders(parsed.orders, effective_config)
+    aggregated = aggregate_orders(
+        parsed.orders,
+        effective_config,
+        basis_date=basis_date,
+    )
     aggregated.warnings = parsed.warnings + aggregated.warnings
     return parsed, aggregated
