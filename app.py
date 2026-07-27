@@ -170,7 +170,10 @@ def preview_rows(items: list[AggregatedItem]) -> list[dict[str, str]]:
                 "元納品日": "、".join(
                     value.strftime("%Y/%m/%d") for value in sorted(item.original_dates)
                 ),
-                "実納品日": item.actual_date.strftime("%Y/%m/%d"),
+                "実納品日": "、".join(
+                    value.strftime("%Y/%m/%d")
+                    for value in sorted(item.delivery_dates)
+                ),
                 "作業日": item.effective_work_date.strftime("%Y/%m/%d"),
                 "商品": item.product,
                 "注文数量": (
@@ -184,16 +187,23 @@ def preview_rows(items: list[AggregatedItem]) -> list[dict[str, str]]:
 
 
 def mobile_cards_html(items: list[AggregatedItem]) -> str:
-    grouped: dict[tuple[date, str, date], list[AggregatedItem]] = defaultdict(list)
+    grouped: dict[tuple[date, str], list[AggregatedItem]] = defaultdict(list)
     for item in items:
-        grouped[
-            (item.effective_work_date, item.store, item.actual_date)
-        ].append(item)
+        grouped[(item.effective_work_date, item.store)].append(item)
 
     cards: list[str] = ['<div class="mobile-preview">']
-    for (work_date, store, actual_date), group_items in sorted(grouped.items()):
-        delivery = f"納品日：{actual_date:%Y/%m/%d}"
-        if work_date != actual_date:
+    for (work_date, store), group_items in sorted(grouped.items()):
+        actual_dates = sorted(
+            {
+                actual
+                for item in group_items
+                for actual in item.delivery_dates
+            }
+        )
+        delivery = "納品日：" + "・".join(
+            f"{value:%Y/%m/%d}" for value in actual_dates
+        )
+        if any(work_date != actual for actual in actual_dates):
             delivery += f"（{work_date:%Y/%m/%d}発送）"
         cards.extend(
             [

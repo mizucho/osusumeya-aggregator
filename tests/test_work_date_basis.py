@@ -1,9 +1,13 @@
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 
-from osusumeya.aggregator import aggregate_orders, totals_by_date_product
+from docx import Document
+
+from osusumeya.aggregator import BONITO, aggregate_orders, totals_by_date_product
 from osusumeya.calendar import calculate_work_date
+from osusumeya.document import build_docx
 from osusumeya.models import ParsedOrder
 
 
@@ -23,7 +27,7 @@ def order(store: str, delivery_date: date, quantity: str = "1") -> ParsedOrder:
 
 
 def item_for_delivery(result, delivery_date: date):
-    return next(item for item in result.items if item.actual_date == delivery_date)
+    return next(item for item in result.items if delivery_date in item.delivery_dates)
 
 
 def test_pink_same_day_delivery_is_clamped_to_basis_date(config):
@@ -112,6 +116,57 @@ def test_totals_combine_different_delivery_dates_on_final_work_date(config):
     assert totals[
         (BASIS_DATE, "広島産カキフライ", "C/S")
     ] == Decimal("3")
-    assert {
-        item.actual_date for item in result.items
-    } == {date(2026, 7, 25), date(2026, 7, 27)}
+    item = result.items[0]
+    assert item.original_quantity == Decimal("3")
+    assert item.delivery_dates == {date(2026, 7, 25), date(2026, 7, 27)}
+
+
+def test_same_store_work_date_combines_before_rounding_and_minimum_lot(config):
+    store = "おすすめ屋 難波店"
+    result = aggregate_orders(
+        [
+            ParsedOrder(
+                store,
+                date(2026, 7, 27),
+                "OS046",
+                "藁焼き鰹たたき",
+                Decimal("10"),
+                "kg",
+                "",
+            ),
+            ParsedOrder(
+                store,
+                date(2026, 7, 28),
+                "OS046",
+                "藁焼き鰹たたき",
+                Decimal("2"),
+                "kg",
+                "",
+            ),
+        ],
+        config,
+        basis_date=date(2026, 7, 27),
+    )
+    bonito = next(item for item in result.items if item.product == BONITO)
+    assert bonito.original_quantity == Decimal("12")
+    assert bonito.final_quantity == Decimal("12")
+    assert bonito.lot_addition == Decimal("0")
+    assert bonito.delivery_dates == {date(2026, 7, 27), date(2026, 7, 28)}
+    assert len(result.items) == 1
+
+    document = Document(
+        BytesIO(build_docx(result.items, date(2026, 7, 27), config))
+    )
+    store_tables = [
+        table
+        for table in document.tables
+        if "おすすめ屋 難波店"
+        in "\n".join(
+            cell.text for row in table.rows for cell in row.cells
+        )
+    ]
+    assert len(store_tables) == 1
+    store_text = "\n".join(
+        cell.text for row in store_tables[0].rows for cell in row.cells
+    )
+    assert "納品日 7/27・7/28（7/27発送）" in store_text

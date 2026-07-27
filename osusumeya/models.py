@@ -49,6 +49,7 @@ class AggregatedItem:
     shipping_quantity: Decimal | None = None
     shipping_pieces: int | None = None
     work_date: date | None = None
+    actual_dates: set[date] = field(default_factory=set)
 
     @property
     def adjusted_quantity(self) -> Decimal:
@@ -66,6 +67,10 @@ class AggregatedItem:
     @property
     def effective_work_date(self) -> date:
         return self.work_date or self.actual_date
+
+    @property
+    def delivery_dates(self) -> set[date]:
+        return self.actual_dates or {self.actual_date}
 
 
 @dataclass

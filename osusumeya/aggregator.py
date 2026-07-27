@@ -76,7 +76,14 @@ def aggregate_orders(
         actual = actual_delivery_date(
             order.store, order.original_date, config.yellow_stores, config.holidays
         )
-        key = (order.store, actual, order.product, order.unit)
+        work = calculate_work_date(
+            order.store,
+            actual,
+            config.pink_stores,
+            config.holidays,
+            basis_date,
+        )
+        key = (order.store, work, order.product, order.unit)
         item = regrouped.get(key)
         if item is None:
             regrouped[key] = AggregatedItem(
@@ -86,9 +93,13 @@ def aggregate_orders(
                 order.product,
                 order.unit,
                 order.quantity,
+                work_date=work,
+                actual_dates={actual},
             )
         else:
             item.original_dates.add(order.original_date)
+            item.actual_dates.add(actual)
+            item.actual_date = min(item.actual_dates)
             item.original_quantity += order.quantity
 
     items = list(regrouped.values())
@@ -106,8 +117,8 @@ def aggregate_orders(
 
     by_store_date: dict[tuple[str, date], list[AggregatedItem]] = defaultdict(list)
     for item in items:
-        by_store_date[(item.store, item.actual_date)].append(item)
-    for (store, actual), group in by_store_date.items():
+        by_store_date[(item.store, item.effective_work_date)].append(item)
+    for (store, work), group in by_store_date.items():
         if store not in config.minimum_lot_stores:
             continue
         kg_total = sum(
@@ -126,20 +137,24 @@ def aggregate_orders(
                 continue
             target = next((item for item in group if item.product == product), None)
             if target is None:
-                # 補完行には架空の元納品日を付けず、同ブロックの実納品日にだけ属させる。
-                target = AggregatedItem(store, set(), actual, product, "kg", Decimal("0"))
+                delivery_dates = {
+                    delivery
+                    for item in group
+                    for delivery in item.delivery_dates
+                }
+                target = AggregatedItem(
+                    store,
+                    set(),
+                    min(delivery_dates),
+                    product,
+                    "kg",
+                    Decimal("0"),
+                    work_date=work,
+                    actual_dates=delivery_dates,
+                )
                 items.append(target)
                 group.append(target)
             target.lot_addition += addition
-
-    for item in items:
-        item.work_date = calculate_work_date(
-            item.store,
-            item.actual_date,
-            config.pink_stores,
-            config.holidays,
-            basis_date,
-        )
 
     items.sort(
         key=lambda x: (

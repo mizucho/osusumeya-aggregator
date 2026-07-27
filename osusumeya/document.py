@@ -341,32 +341,40 @@ def _add_work_heading(document: Document, work_date: date) -> None:
 
 def _store_date_note(
     group: Iterable[AggregatedItem],
-    actual: date,
     work_date: date,
     *,
     is_pink: bool,
 ) -> str:
-    changed = sorted(
+    group_items = list(group)
+    actuals = sorted(
         {
-            original
-            for item in group
-            for original in item.original_dates
-            if original != actual
+            actual
+            for item in group_items
+            for actual in item.delivery_dates
         }
     )
-    delivery = f"納品日 {actual.month}/{actual.day}"
+    originals = sorted(
+        {
+            original
+            for item in group_items
+            for original in item.original_dates
+        }
+    )
+    actual_text = "・".join(f"{value.month}/{value.day}" for value in actuals)
+    delivery = f"納品日 {actual_text}"
     if is_pink:
         delivery += f"（{work_date.month}/{work_date.day}発送）"
-    if changed:
-        originals = "・".join(f"{value.month}/{value.day}" for value in changed)
-        delivery += f"（元 {originals}→{actual.month}/{actual.day}）"
+    if originals and set(originals) != set(actuals):
+        original_text = "・".join(
+            f"{value.month}/{value.day}" for value in originals
+        )
+        delivery += f"（元 {original_text}→{actual_text}）"
     return delivery
 
 
 def _add_store_table(
     document: Document,
     store: str,
-    actual: date,
     work_date: date,
     group: list[AggregatedItem],
     config: AppConfig,
@@ -395,7 +403,6 @@ def _add_store_table(
         note_cell,
         _store_date_note(
             group,
-            actual,
             work_date,
             is_pink=store in config.pink_stores,
         ),
@@ -530,26 +537,21 @@ def build_docx(items: list[AggregatedItem], basis_date: date, config: AppConfig)
 
     _add_document_title(document, basis_date)
 
-    grouped: dict[
-        date, dict[tuple[str, date], list[AggregatedItem]]
-    ] = defaultdict(
+    grouped: dict[date, dict[str, list[AggregatedItem]]] = defaultdict(
         lambda: defaultdict(list)
     )
     for item in items:
-        grouped[item.effective_work_date][
-            (item.store, item.actual_date)
-        ].append(item)
+        grouped[item.effective_work_date][item.store].append(item)
     date_totals = detailed_totals_by_date_product(items)
 
     for work_date in sorted(grouped):
         _add_work_heading(document, work_date)
-        for store, actual in sorted(grouped[work_date]):
+        for store in sorted(grouped[work_date]):
             _add_store_table(
                 document,
                 store,
-                actual,
                 work_date,
-                grouped[work_date][(store, actual)],
+                grouped[work_date][store],
                 config,
             )
         totals = sorted(
